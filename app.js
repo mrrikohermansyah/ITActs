@@ -26,9 +26,16 @@ const ui = {
   startActivityBtn: document.querySelector('#start-activity-btn'),
   addActivityFab: document.querySelector('#add-activity-fab'),
   quickActions: document.querySelector('.quick-actions'),
+  dashboardStatsDate: document.querySelector('#dashboard-stats-date'),
+  dashboardActivityChart: document.querySelector('#dashboard-activity-chart'),
+  dashboardStatTotal: document.querySelector('#dashboard-stat-total'),
+  dashboardStatTotalRange: document.querySelector('#dashboard-stat-total-range'),
+  dashboardStatCompleted: document.querySelector('#dashboard-stat-completed'),
+  dashboardStatOngoing: document.querySelector('#dashboard-stat-ongoing'),
+  dashboardStatDuration: document.querySelector('#dashboard-stat-duration'),
+  dashboardStatDurationRange: document.querySelector('#dashboard-stat-duration-range'),
   activeActivitiesList: document.querySelector('#active-activities-list'),
   activeActivityTemplate: document.querySelector('#active-activity-template'),
-  emptyActiveState: document.querySelector('#empty-active-state'),
   loginForm: document.querySelector('#login-form'),
   registerForm: document.querySelector('#register-form'),
   forgotPasswordBtn: document.querySelector('#forgot-password-btn'),
@@ -128,6 +135,7 @@ const ui = {
 };
 
 let activeTimerLoop = null;
+let dashboardStatsPeriod = 'D';
 let openSwipeActivityId = null;
 let pendingDeleteActivityId = null;
 let pendingEditActivityId = null;
@@ -289,12 +297,13 @@ function showToast(message, type = 'success') {
 }
 
 function setBottomNavHidden(isHidden) {
-  if (bottomNavHidden === isHidden) {
-    return;
-  }
-  bottomNavHidden = isHidden;
-  ui.bottomNav.classList.toggle('nav-hidden', isHidden);
-  document.body.classList.toggle('nav-hidden', isHidden);
+  // Mobile bottom navigation stays fixed and visible, including at the top,
+  // while scrolling and after idle timeouts.
+  bottomNavHidden = false;
+  ui.bottomNav.classList.remove('nav-hidden');
+  document.body.classList.remove('nav-hidden');
+  ui.bottomNav.removeAttribute('aria-hidden');
+  ui.bottomNav.removeAttribute('inert');
 }
 
 // On the history view the shell is fixed and the feed container scrolls, so
@@ -339,6 +348,7 @@ function updateBottomNavOnScroll() {
 
   if (!bottomNavMedia.matches) {
     clearBottomNavIdleTimer();
+    setBottomNavHidden(false);
     return;
   }
 
@@ -354,9 +364,14 @@ function updateBottomNavOnScroll() {
 
   const delta = currentScrollY - bottomNavLastScrollY;
 
-  // lastScrollY is deliberately not advanced here: sub-threshold movement keeps
-  // accumulating until the gesture is clearly directional in one way or the other.
+  // lastScrollY is deliberately not advanced for sub-threshold movement:
+  // it keeps accumulating until the gesture is clearly directional.
   if (Math.abs(delta) < BOTTOM_NAV_SCROLL_THRESHOLD) {
+    if (delta < 0) {
+      setBottomNavHidden(false);
+    } else if (delta > 0) {
+      setBottomNavHidden(true);
+    }
     scheduleBottomNavIdleHide();
     return;
   }
@@ -394,6 +409,8 @@ function resetBottomNavForViewChange() {
 
 function setView(viewName) {
   state.currentView = viewName;
+  document.body.classList.toggle('view-auth', viewName === 'auth');
+  document.body.classList.toggle('view-loading', viewName === 'loading');
 
   const allPanels = [ui.loadingView, ui.authView, ui.dashboardView, ui.historyView, ui.profileView];
   allPanels.forEach((panel) => {
@@ -628,7 +645,8 @@ function renderWorkCodeButtonsForCard(card) {
 function renderUserHeader() {
   ui.topbarUser.textContent = state.currentUser
     ? state.currentUser.displayName || state.currentUser.email || 'User'
-    : 'Belum masuk';
+    : '';
+  ui.topbarUser.classList.toggle('hidden', !state.currentUser);
 
   if (state.currentUser) {
     ui.profileName.textContent = state.currentUser.displayName || 'User';
@@ -1076,6 +1094,7 @@ function buildActiveActivityCard(activity) {
 function renderActiveActivities() {
   const ongoing = state.activeActivities;
   const hasOngoing = ongoing.length > 0;
+  renderDashboardStats();
   // A card that is still collapsing out keeps the dashboard in its "activity
   // running" look until it is gone, so nothing pops during the animation.
   const showActiveLayout = hasOngoing || exitingActiveActivityIds.size > 0;
@@ -1094,7 +1113,6 @@ function renderActiveActivities() {
   // always starts another activity.
   ui.startActivityBtn.setAttribute('tabindex', '0');
 
-  ui.emptyActiveState.classList.toggle('hidden', showActiveLayout);
   ui.addActivityFab.classList.toggle('visible', showActiveLayout);
 
   const currentCards = Array.from(
@@ -1169,6 +1187,224 @@ function renderActiveActivities() {
   }
 }
 
+function getDashboardBuckets(period, now) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayKey = getLocalDateKey(today);
+
+  if (period === 'D') {
+    return {
+      label: 'Hari ini',
+      buckets: Array.from({ length: 24 }, (_, hour) => ({
+        key: `${todayKey}-${String(hour).padStart(2, '0')}`,
+        label: String(hour).padStart(2, '0'),
+        accessibleLabel: `${String(hour).padStart(2, '0')}:00`,
+        showLabel: hour % 4 === 0 || hour === 23
+      }))
+    };
+  }
+
+  if (period === 'W') {
+    const mondayOffset = (today.getDay() + 6) % 7;
+    const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - mondayOffset);
+    const weekdayFormatter = new Intl.DateTimeFormat('id-ID', { weekday: 'short' });
+    const buckets = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
+      const label = weekdayFormatter.format(date);
+      return {
+        key: getLocalDateKey(date),
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        accessibleLabel: new Intl.DateTimeFormat('id-ID', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long'
+        }).format(date),
+        showLabel: true
+      };
+    });
+
+    return { label: 'Minggu ini', buckets };
+  }
+
+  if (period === 'M') {
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const dateFormatter = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long' });
+    return {
+      label: new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric' }).format(now),
+      buckets: Array.from({ length: daysInMonth }, (_, index) => {
+        const date = new Date(now.getFullYear(), now.getMonth(), index + 1);
+        const day = index + 1;
+        return {
+          key: getLocalDateKey(date),
+          label: String(day),
+          accessibleLabel: dateFormatter.format(date),
+          showLabel: day === 1 || day % 5 === 0 || day === daysInMonth
+        };
+      })
+    };
+  }
+
+  const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'short' });
+  return {
+    label: String(now.getFullYear()),
+    buckets: Array.from({ length: 12 }, (_, month) => {
+      const date = new Date(now.getFullYear(), month, 1);
+      const label = monthFormatter.format(date);
+      return {
+        key: `${now.getFullYear()}-${String(month + 1).padStart(2, '0')}`,
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        accessibleLabel: new Intl.DateTimeFormat('id-ID', {
+          month: 'long',
+          year: 'numeric'
+        }).format(date),
+        showLabel: true
+      };
+    })
+  };
+}
+
+function getDashboardBucketKey(period, date) {
+  const dateKey = getLocalDateKey(date);
+
+  if (period === 'D') {
+    return `${dateKey}-${String(date.getHours()).padStart(2, '0')}`;
+  }
+
+  if (period === 'Y') {
+    return dateKey.slice(0, 7);
+  }
+
+  return dateKey;
+}
+
+function renderDashboardChart(buckets, activityCounts, periodLabel) {
+  const svg = ui.dashboardActivityChart;
+  const namespace = 'http://www.w3.org/2000/svg';
+  const chartWidth = 720;
+  const chartHeight = 190;
+  const left = 18;
+  const right = 12;
+  const top = 18;
+  const bottom = 145;
+  const plotWidth = chartWidth - left - right;
+  const plotHeight = bottom - top;
+  const maxCount = Math.max(1, ...activityCounts);
+  const totalCount = activityCounts.reduce((sum, count) => sum + count, 0);
+
+  svg.replaceChildren();
+  svg.setAttribute(
+    'aria-label',
+    `Grafik aktivitas ${periodLabel.toLowerCase()}, total ${totalCount} aktivitas`
+  );
+
+  const appendSvgElement = (name, attributes, text) => {
+    const element = document.createElementNS(namespace, name);
+    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+    if (text) {
+      element.textContent = text;
+    }
+    svg.append(element);
+    return element;
+  };
+
+  for (let step = 0; step <= 3; step += 1) {
+    const y = top + (plotHeight / 3) * step;
+    appendSvgElement('line', {
+      x1: left,
+      y1: y,
+      x2: chartWidth - right,
+      y2: y,
+      class: 'dashboard-chart-gridline'
+    });
+  }
+
+  const slotWidth = plotWidth / buckets.length;
+  const barWidth = Math.max(4, Math.min(24, slotWidth * 0.58));
+
+  buckets.forEach((bucket, index) => {
+    const count = activityCounts[index];
+    const barHeight = count ? Math.max(3, (count / maxCount) * plotHeight) : 0;
+    const x = left + slotWidth * index + (slotWidth - barWidth) / 2;
+    const y = bottom - barHeight;
+    const bar = appendSvgElement('rect', {
+      x,
+      y,
+      width: barWidth,
+      height: barHeight,
+      rx: Math.min(5, barWidth / 2),
+      class: count ? 'dashboard-chart-bar' : 'dashboard-chart-bar is-zero'
+    });
+    const title = document.createElementNS(namespace, 'title');
+    title.textContent = `${bucket.accessibleLabel}: ${count} aktivitas`;
+    bar.append(title);
+
+    if (bucket.showLabel) {
+      appendSvgElement('text', {
+        x: left + slotWidth * index + slotWidth / 2,
+        y: 174,
+        'text-anchor': 'middle',
+        class: 'dashboard-chart-label'
+      }, bucket.label);
+    }
+  });
+
+  if (totalCount === 0) {
+    appendSvgElement('text', {
+      x: chartWidth / 2,
+      y: top + plotHeight / 2,
+      'text-anchor': 'middle',
+      class: 'dashboard-chart-empty'
+    }, 'Belum ada aktivitas pada periode ini');
+  }
+}
+
+function renderDashboardStats() {
+  const { label, buckets } = getDashboardBuckets(dashboardStatsPeriod, new Date());
+  const bucketIndices = new Map(buckets.map((bucket, index) => [bucket.key, index]));
+  const activityCounts = buckets.map(() => 0);
+  const periodActivities = [];
+
+  state.activities.forEach((item) => {
+    if (item.status === 'cancelled') {
+      return;
+    }
+
+    const startedAt = toJsDate(item.startedAt);
+    if (!startedAt || Number.isNaN(startedAt.getTime())) {
+      return;
+    }
+
+    const bucketIndex = bucketIndices.get(getDashboardBucketKey(dashboardStatsPeriod, startedAt));
+    if (bucketIndex === undefined) {
+      return;
+    }
+
+    activityCounts[bucketIndex] += 1;
+    periodActivities.push(item);
+  });
+
+  const completedActivities = periodActivities.filter((item) => item.status === 'completed');
+  const totalMinutes = completedActivities.reduce(
+    (sum, item) => sum + getActivityDurationMinutes(item),
+    0
+  );
+
+  ui.dashboardStatsDate.textContent = label;
+  ui.dashboardStatTotal.textContent = String(periodActivities.length);
+  ui.dashboardStatTotalRange.textContent = label;
+  ui.dashboardStatCompleted.textContent = String(completedActivities.length);
+  ui.dashboardStatOngoing.textContent = String(
+    periodActivities.filter((item) => item.status === 'ongoing').length
+  );
+  ui.dashboardStatDuration.textContent = formatResumeDuration(totalMinutes);
+  ui.dashboardStatDurationRange.textContent = label;
+  document.querySelectorAll('[data-dashboard-period]').forEach((button) => {
+    const isActive = button.dataset.dashboardPeriod === dashboardStatsPeriod;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
+  renderDashboardChart(buckets, activityCounts, label);
+}
+
 // Cancel/removal exit for one activity card: it fades and collapses vertically
 // (the style lives in .active-activity-card.is-removing) while the cards below
 // rise smoothly, and is only taken out of the DOM once the collapse is done.
@@ -1228,7 +1464,6 @@ function renderActivityLoadError() {
   ui.quickActions.setAttribute('aria-busy', 'false');
   ui.startActivityBtn.disabled = true;
   ui.activeActivitiesList.replaceChildren();
-  ui.emptyActiveState.classList.add('hidden');
 }
 
 function tickActiveTimers() {
@@ -1574,6 +1809,7 @@ function renderHistory() {
     return;
   }
 
+  renderDashboardStats();
   updateHistoryFilterIndicator();
   const filtered = getFilteredHistoryData();
   renderHistoryResume(filtered);
@@ -2132,7 +2368,11 @@ function bindHistoryGestures() {
       return;
     }
 
-    const touch = event.changedTouches[0];
+    const touch = event.changedTouches?.[0];
+    if (!touch) {
+      setSwipePosition(item, 0);
+      return;
+    }
     const deltaX = touch.clientX - swipeDrag.startX;
     const deltaY = touch.clientY - swipeDrag.startY;
 
@@ -2143,10 +2383,12 @@ function bindHistoryGestures() {
     if (!swipeDrag.isHorizontal) {
       return;
     }
-
-    event.preventDefault();
+    // touch-action: pan-y lets the browser keep vertical native scrolling,
+    // while horizontal movement belongs to the swipe card. Calling
+    // preventDefault() here is unnecessary and, once the browser has
+    // started scrolling, produces cancelable=false intervention warnings.
     scheduleSwipePosition(swipeDrag.item, swipeDrag.startOffset + deltaX);
-  }, { passive: false });
+  }, { passive: true });
 
   const endDrag = (event) => {
     const item = swipeDrag.item;
@@ -2169,13 +2411,15 @@ function bindHistoryGestures() {
       setSwipePosition(item, 0);
       openSwipeActivityId = null;
     }
-
-    event.preventDefault();
   };
 
-  list.addEventListener('touchend', endDrag, { passive: false });
+  list.addEventListener('touchend', endDrag, { passive: true });
 
   list.addEventListener('touchcancel', () => {
+    if (swipeDrag.item) {
+      cancelPendingSwipeFrame(swipeDrag.item);
+      swipeDrag.item.classList.remove('is-dragging');
+    }
     swipeDrag.item = null;
   }, { passive: true });
 
@@ -3834,6 +4078,18 @@ function bindEvents() {
       }
 
       setView(nextView);
+    });
+  });
+
+  document.querySelectorAll('[data-dashboard-period]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const period = button.dataset.dashboardPeriod;
+      if (!['D', 'W', 'M', 'Y'].includes(period) || period === dashboardStatsPeriod) {
+        return;
+      }
+
+      dashboardStatsPeriod = period;
+      renderDashboardStats();
     });
   });
 

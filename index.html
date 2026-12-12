@@ -2,12 +2,8 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#2563eb" />
-    <script>
-      // iOS Safari tab ignores the viewport zoom lock; standalone PWA honors it.
-      document.addEventListener('gesturestart', (event) => event.preventDefault());
-    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -67,12 +63,15 @@
 
         <nav class="nav" aria-label="Main navigation">
           <button class="nav-item active" type="button" data-view="dashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
             <span>Dashboard</span>
           </button>
           <button class="nav-item" type="button" data-view="history">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.34-5.66L4 8.68"/><path d="M4 4v4.68h4.68M12 7.5V12l3 2"/></svg>
             <span>Riwayat</span>
           </button>
           <button class="nav-item" type="button" data-view="profile">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.3-6 7.5-6s6.7 2 7.5 6"/></svg>
             <span>Profil</span>
           </button>
         </nav>
@@ -156,10 +155,47 @@
         </section>
 
         <section id="dashboard-view" class="view-panel hidden" aria-label="Dashboard aktivitas">
-          <div class="quick-actions activity-ui-loading" aria-busy="true">
-            <div id="empty-active-state" class="empty-state">
-              Belum ada aktivitas yang sedang berlangsung.
+          <section class="dashboard-stats card" aria-labelledby="dashboard-stats-title" aria-live="polite">
+            <header class="dashboard-stats-header">
+              <div>
+                <h2 id="dashboard-stats-title">Ringkasan Aktivitas</h2>
+                <p id="dashboard-stats-date">Hari ini</p>
+              </div>
+            </header>
+            <div class="dashboard-period-switcher" role="group" aria-label="Periode grafik aktivitas">
+              <button type="button" class="dashboard-period-btn active" data-dashboard-period="D" aria-label="Harian" aria-pressed="true" title="Harian">D</button>
+              <button type="button" class="dashboard-period-btn" data-dashboard-period="W" aria-label="Mingguan" aria-pressed="false" title="Mingguan">W</button>
+              <button type="button" class="dashboard-period-btn" data-dashboard-period="M" aria-label="Bulanan" aria-pressed="false" title="Bulanan">M</button>
+              <button type="button" class="dashboard-period-btn" data-dashboard-period="Y" aria-label="Tahunan" aria-pressed="false" title="Tahunan">Y</button>
             </div>
+            <div class="dashboard-chart-wrap">
+              <svg id="dashboard-activity-chart" class="dashboard-activity-chart" viewBox="0 0 720 190" role="img" aria-label="Grafik aktivitas harian"></svg>
+            </div>
+            <div class="dashboard-stats-grid">
+              <div class="dashboard-stat">
+                <span>Aktivitas</span>
+                <strong id="dashboard-stat-total">—</strong>
+                <small id="dashboard-stat-total-range">hari ini</small>
+              </div>
+              <div class="dashboard-stat">
+                <span>Selesai</span>
+                <strong id="dashboard-stat-completed">—</strong>
+                <small>aktivitas</small>
+              </div>
+              <div class="dashboard-stat">
+                <span>Sedang berjalan</span>
+                <strong id="dashboard-stat-ongoing">—</strong>
+                <small>aktivitas</small>
+              </div>
+              <div class="dashboard-stat">
+                <span>Durasi selesai</span>
+                <strong id="dashboard-stat-duration">—</strong>
+                <small id="dashboard-stat-duration-range">hari ini</small>
+              </div>
+            </div>
+          </section>
+
+          <div class="quick-actions activity-ui-loading" aria-busy="true">
             <button
               id="start-activity-btn"
               class="primary-btn start-activity-fab"
@@ -306,9 +342,18 @@
     </div>
 
     <nav class="bottom-nav" aria-label="Navigasi mobile">
-      <button class="bottom-nav-item active" type="button" data-view="dashboard">Dashboard</button>
-      <button class="bottom-nav-item" type="button" data-view="history">Riwayat</button>
-      <button class="bottom-nav-item" type="button" data-view="profile">Profil</button>
+      <button class="bottom-nav-item active" type="button" data-view="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        <span>Dashboard</span>
+      </button>
+      <button class="bottom-nav-item" type="button" data-view="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.34-5.66L4 8.68"/><path d="M4 4v4.68h4.68M12 7.5V12l3 2"/></svg>
+        <span>Riwayat</span>
+      </button>
+      <button class="bottom-nav-item" type="button" data-view="profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c.8-4 3.3-6 7.5-6s6.7 2 7.5 6"/></svg>
+        <span>Profil</span>
+      </button>
     </nav>
 
     <div id="confirm-modal" class="modal hidden" aria-hidden="true">
