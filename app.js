@@ -2,6 +2,7 @@ import { WORK_CODES, LOCATION_OPTIONS, OTHER_LOCATION } from './config.js';
 import { openCustomDatePicker, openCustomTimePicker } from './pickers.js';
 import { auth, loginUser, logoutUser, registerUser, resetPassword, subscribeToAuth, updateCurrentUserDisplayName } from './auth.js';
 import { cancelActivity, createActivity, deleteActivity, finishActivity, generateActivityId, subscribeToActivities, updateActivity } from './firestore.js';
+import { createProfilePhotoBlob, deleteProfilePhoto, getProfilePhoto, saveProfilePhoto } from './profile-photos.js';
 import { Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const state = {
@@ -41,7 +42,17 @@ const ui = {
   forgotPasswordBtn: document.querySelector('#forgot-password-btn'),
   profileName: document.querySelector('#profile-name'),
   profileEmail: document.querySelector('#profile-email'),
-  profileAvatar: document.querySelector('#profile-avatar'),
+  profileAvatarInitial: document.querySelector('#profile-avatar-initial'),
+  profileAvatarImage: document.querySelector('#profile-avatar-image'),
+  profilePhotoInput: document.querySelector('#profile-photo-input'),
+  changeProfilePhotoBtn: document.querySelector('#change-profile-photo-btn'),
+  removeProfilePhotoBtn: document.querySelector('#remove-profile-photo-btn'),
+  profilePhotoCropModal: document.querySelector('#profile-photo-crop-modal'),
+  profilePhotoCropViewport: document.querySelector('#profile-photo-crop-viewport'),
+  profilePhotoCropImage: document.querySelector('#profile-photo-crop-image'),
+  profilePhotoZoom: document.querySelector('#profile-photo-zoom'),
+  profilePhotoCropCancelBtn: document.querySelector('#profile-photo-crop-cancel'),
+  profilePhotoCropApplyBtn: document.querySelector('#profile-photo-crop-apply'),
   editNameBtn: document.querySelector('#edit-name-btn'),
   editNameModal: document.querySelector('#edit-name-modal'),
   editNameInput: document.querySelector('#edit-name-input'),
@@ -141,6 +152,16 @@ let pendingDeleteActivityId = null;
 let pendingEditActivityId = null;
 let pendingEndActivityId = null;
 let pendingCancelActivityId = null;
+let profilePhotoUrl = null;
+let profilePhotoUid = null;
+let profilePhotoLoadGeneration = 0;
+let cropPhotoUrl = null;
+let cropImage = null;
+let cropBaseScale = 1;
+let cropZoom = 1;
+let cropOffsetX = 0;
+let cropOffsetY = 0;
+let cropDrag = null;
 // Activity ids whose card has unsaved local edits. Remote snapshots must not
 // clobber a card the user is still editing on this device.
 const dirtyActivityCards = new Set();
@@ -642,17 +663,262 @@ function renderWorkCodeButtonsForCard(card) {
   );
 }
 
-function renderUserHeader() {
-  ui.topbarUser.textContent = state.currentUser
-    ? state.currentUser.displayName || state.currentUser.email || 'User'
-    : '';
-  ui.topbarUser.classList.toggle('hidden', !state.currentUser);
+function renderProfileAvatar(photo, userId = state.currentUser?.uid || null) {
+  if (profilePhotoUrl) {
+    URL.revokeObjectURL(profilePhotoUrl);
+    profilePhotoUrl = null;
+  }
+  profilePhotoUid = userId;
 
-  if (state.currentUser) {
-    ui.profileName.textContent = state.currentUser.displayName || 'User';
-    ui.profileEmail.textContent = state.currentUser.email || '-';
-    const initial = (state.currentUser.displayName || state.currentUser.email || 'U').charAt(0).toUpperCase();
-    ui.profileAvatar.textContent = initial;
+  if (photo) {
+    profilePhotoUrl = URL.createObjectURL(photo);
+    ui.profileAvatarImage.src = profilePhotoUrl;
+    ui.profileAvatarImage.classList.remove('hidden');
+    ui.profileAvatarInitial.classList.add('hidden');
+    ui.removeProfilePhotoBtn.classList.remove('hidden');
+    return;
+  }
+
+  ui.profileAvatarImage.removeAttribute('src');
+  ui.profileAvatarImage.classList.add('hidden');
+  ui.profileAvatarInitial.classList.remove('hidden');
+  ui.removeProfilePhotoBtn.classList.add('hidden');
+}
+
+function renderUserHeader() {
+  const user = state.currentUser;
+  ui.topbarUser.textContent = user
+    ? user.displayName || user.email || 'User'
+    : '';
+  ui.topbarUser.classList.toggle('hidden', !user);
+  const photoGeneration = ++profilePhotoLoadGeneration;
+
+  if (!user) {
+    renderProfileAvatar(null);
+    return;
+  }
+
+  ui.profileName.textContent = user.displayName || 'User';
+  ui.profileEmail.textContent = user.email || '-';
+  const initial = (user.displayName || user.email || 'U').charAt(0).toUpperCase();
+  ui.profileAvatarInitial.textContent = initial;
+  if (profilePhotoUid !== user.uid) {
+    renderProfileAvatar(null, user.uid);
+  }
+
+  getProfilePhoto(user.uid).then((photo) => {
+    if (photoGeneration !== profilePhotoLoadGeneration || state.currentUser?.uid !== user.uid) {
+      return;
+    }
+    renderProfileAvatar(photo, user.uid);
+  }).catch((error) => {
+    console.error('[Profile photo] Failed to load local photo:', error);
+    if (photoGeneration === profilePhotoLoadGeneration && state.currentUser?.uid === user.uid) {
+      showToast('Foto profil lokal tidak dapat dibaca. Coba pilih ulang foto.', 'error');
+    }
+  });
+}
+
+function closeProfilePhotoCrop() {
+  ui.profilePhotoCropModal.classList.add('hidden');
+  ui.profilePhotoCropModal.setAttribute('aria-hidden', 'true');
+  ui.profilePhotoCropApplyBtn.disabled = false;
+  ui.profilePhotoCropApplyBtn.textContent = 'Simpan foto';
+
+  if (cropPhotoUrl) {
+    URL.revokeObjectURL(cropPhotoUrl);
+    cropPhotoUrl = null;
+  }
+
+  ui.profilePhotoCropImage.removeAttribute('src');
+  ui.profilePhotoCropImage.style.width = '';
+  ui.profilePhotoCropImage.style.height = '';
+  ui.profilePhotoCropImage.style.left = '';
+  ui.profilePhotoCropImage.style.top = '';
+  cropImage = null;
+  cropDrag = null;
+}
+
+async function handleProfilePhotoSelection(event) {
+  const file = event.target.files?.[0];
+  const userId = state.currentUser?.uid;
+  ui.profilePhotoInput.value = '';
+
+  if (!file || !userId) {
+    return;
+  }
+
+  if (file.type && !file.type.startsWith('image/')) {
+    showToast('Pilih file gambar untuk foto profil.', 'error');
+    return;
+  }
+
+  closeProfilePhotoCrop();
+  const photoUrl = URL.createObjectURL(file);
+  ui.profilePhotoCropImage.src = photoUrl;
+
+  try {
+    await ui.profilePhotoCropImage.decode();
+    if (state.currentUser?.uid !== userId) {
+      URL.revokeObjectURL(photoUrl);
+      ui.profilePhotoCropImage.removeAttribute('src');
+      return;
+    }
+
+    cropPhotoUrl = photoUrl;
+    cropImage = ui.profilePhotoCropImage;
+    cropZoom = 1;
+    cropOffsetX = 0;
+    cropOffsetY = 0;
+    ui.profilePhotoZoom.value = '1';
+    ui.profilePhotoCropModal.classList.remove('hidden');
+    ui.profilePhotoCropModal.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(updateProfilePhotoCropPreview);
+  } catch (error) {
+    URL.revokeObjectURL(photoUrl);
+    ui.profilePhotoCropImage.removeAttribute('src');
+    if (state.currentUser?.uid === userId) {
+      console.error('[Profile photo] Failed to decode selected image:', error);
+      showToast('Gambar tidak dapat dibuka. Pilih file gambar lain.', 'error');
+    }
+  }
+}
+
+function updateProfilePhotoCropPreview() {
+  if (!cropImage?.naturalWidth) {
+    return;
+  }
+
+  const viewportSize = ui.profilePhotoCropViewport.clientWidth;
+  if (!viewportSize) {
+    return;
+  }
+
+  cropBaseScale = Math.max(
+    viewportSize / cropImage.naturalWidth,
+    viewportSize / cropImage.naturalHeight
+  );
+  const scale = cropBaseScale * cropZoom;
+  const imageWidth = cropImage.naturalWidth * scale;
+  const imageHeight = cropImage.naturalHeight * scale;
+  const maxOffsetX = Math.max(0, (imageWidth - viewportSize) / 2);
+  const maxOffsetY = Math.max(0, (imageHeight - viewportSize) / 2);
+  cropOffsetX = Math.max(-maxOffsetX, Math.min(maxOffsetX, cropOffsetX));
+  cropOffsetY = Math.max(-maxOffsetY, Math.min(maxOffsetY, cropOffsetY));
+
+  ui.profilePhotoCropImage.style.width = `${imageWidth}px`;
+  ui.profilePhotoCropImage.style.height = `${imageHeight}px`;
+  ui.profilePhotoCropImage.style.left = `${(viewportSize - imageWidth) / 2 + cropOffsetX}px`;
+  ui.profilePhotoCropImage.style.top = `${(viewportSize - imageHeight) / 2 + cropOffsetY}px`;
+}
+
+function handleProfilePhotoPointerDown(event) {
+  if (!cropImage || !event.isPrimary) {
+    return;
+  }
+
+  event.preventDefault();
+  cropDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    offsetX: cropOffsetX,
+    offsetY: cropOffsetY
+  };
+  ui.profilePhotoCropViewport.setPointerCapture(event.pointerId);
+}
+
+function handleProfilePhotoPointerMove(event) {
+  if (!cropDrag || cropDrag.pointerId !== event.pointerId) {
+    return;
+  }
+
+  cropOffsetX = cropDrag.offsetX + event.clientX - cropDrag.startX;
+  cropOffsetY = cropDrag.offsetY + event.clientY - cropDrag.startY;
+  updateProfilePhotoCropPreview();
+}
+
+function handleProfilePhotoCropKeydown(event) {
+  const movement = event.shiftKey ? 30 : 10;
+  const directions = {
+    ArrowLeft: [-movement, 0],
+    ArrowRight: [movement, 0],
+    ArrowUp: [0, -movement],
+    ArrowDown: [0, movement]
+  };
+  const direction = directions[event.key];
+
+  if (!direction || !cropImage) {
+    return;
+  }
+
+  event.preventDefault();
+  cropOffsetX += direction[0];
+  cropOffsetY += direction[1];
+  updateProfilePhotoCropPreview();
+}
+
+function getProfilePhotoCropRect() {
+  const viewportSize = ui.profilePhotoCropViewport.clientWidth;
+  const scale = cropBaseScale * cropZoom;
+  const imageWidth = cropImage.naturalWidth * scale;
+  const imageHeight = cropImage.naturalHeight * scale;
+  const left = (viewportSize - imageWidth) / 2 + cropOffsetX;
+  const top = (viewportSize - imageHeight) / 2 + cropOffsetY;
+  const size = viewportSize / scale;
+
+  return {
+    x: Math.max(0, Math.min(cropImage.naturalWidth - size, -left / scale)),
+    y: Math.max(0, Math.min(cropImage.naturalHeight - size, -top / scale)),
+    size
+  };
+}
+
+async function handleProfilePhotoCropApply() {
+  const userId = state.currentUser?.uid;
+  if (!userId || !cropImage) {
+    return;
+  }
+
+  ui.profilePhotoCropApplyBtn.disabled = true;
+  ui.profilePhotoCropApplyBtn.textContent = 'Menyimpan...';
+
+  try {
+    const photo = await createProfilePhotoBlob(cropImage, getProfilePhotoCropRect());
+    await saveProfilePhoto(userId, photo);
+
+    if (state.currentUser?.uid === userId) {
+      renderProfileAvatar(photo);
+    }
+    closeProfilePhotoCrop();
+    showToast('Foto profil disimpan di browser ini.', 'success');
+  } catch (error) {
+    console.error('[Profile photo] Failed to save local photo:', error);
+    showToast('Foto tidak dapat diproses atau disimpan. Coba gambar lain atau periksa ruang penyimpanan.', 'error');
+  } finally {
+    ui.profilePhotoCropApplyBtn.disabled = false;
+    ui.profilePhotoCropApplyBtn.textContent = 'Simpan foto';
+  }
+}
+
+async function handleRemoveProfilePhoto() {
+  const userId = state.currentUser?.uid;
+  if (!userId) {
+    return;
+  }
+
+  ui.removeProfilePhotoBtn.disabled = true;
+  try {
+    await deleteProfilePhoto(userId);
+    if (state.currentUser?.uid === userId) {
+      renderProfileAvatar(null);
+      showToast('Foto profil lokal dihapus.', 'success');
+    }
+  } catch (error) {
+    console.error('[Profile photo] Failed to remove local photo:', error);
+    showToast('Foto profil tidak dapat dihapus. Coba lagi.', 'error');
+  } finally {
+    ui.removeProfilePhotoBtn.disabled = false;
   }
 }
 
@@ -3996,8 +4262,12 @@ function stopActivityListener() {
 }
 
 function handleAuthStateChange(user) {
+  const previousUserId = state.currentUser?.uid;
   state.currentUser = user;
   state.authReady = true;
+  if (previousUserId !== user?.uid) {
+    closeProfilePhotoCrop();
+  }
   renderUserHeader();
   stopActivityListener();
 
@@ -4122,6 +4392,7 @@ function bindEvents() {
   document.addEventListener('scroll', markScrollbarActive, { passive: true, capture: true });
 
   window.addEventListener('resize', syncBottomNavWithViewport, { passive: true });
+  window.addEventListener('resize', updateProfilePhotoCropPreview, { passive: true });
 
   document.querySelector('.tab-btn[data-auth-tab="login"]').addEventListener('click', () => {
     document.querySelector('#login-form').classList.remove('hidden');
@@ -4149,6 +4420,31 @@ function bindEvents() {
   ui.editNameBtn.addEventListener('click', showEditNameModal);
   ui.editNameForm.addEventListener('submit', handleEditNameSubmit);
   ui.editNameCancelBtn.addEventListener('click', hideEditNameModal);
+  ui.changeProfilePhotoBtn.addEventListener('click', () => ui.profilePhotoInput.click());
+  ui.profilePhotoInput.addEventListener('change', handleProfilePhotoSelection);
+  ui.removeProfilePhotoBtn.addEventListener('click', handleRemoveProfilePhoto);
+  ui.profilePhotoZoom.addEventListener('input', () => {
+    cropZoom = Number(ui.profilePhotoZoom.value);
+    updateProfilePhotoCropPreview();
+  });
+  ui.profilePhotoCropViewport.addEventListener('pointerdown', handleProfilePhotoPointerDown);
+  ui.profilePhotoCropViewport.addEventListener('pointermove', handleProfilePhotoPointerMove);
+  ui.profilePhotoCropViewport.addEventListener('pointerup', (event) => {
+    if (cropDrag?.pointerId === event.pointerId) {
+      cropDrag = null;
+    }
+  });
+  ui.profilePhotoCropViewport.addEventListener('pointercancel', () => {
+    cropDrag = null;
+  });
+  ui.profilePhotoCropViewport.addEventListener('keydown', handleProfilePhotoCropKeydown);
+  ui.profilePhotoCropCancelBtn.addEventListener('click', closeProfilePhotoCrop);
+  ui.profilePhotoCropApplyBtn.addEventListener('click', handleProfilePhotoCropApply);
+  ui.profilePhotoCropModal.addEventListener('click', (event) => {
+    if (event.target === ui.profilePhotoCropModal) {
+      closeProfilePhotoCrop();
+    }
+  });
   // Both + buttons open the chooser. "Mulai Sekarang" then runs the unchanged
   // handleStartActivity flow; the manual option is a separate wizard.
   ui.startActivityBtn.addEventListener('click', openActivityChoiceModal);
@@ -4287,6 +4583,9 @@ function bindEvents() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !ui.historyFilterPanel.hidden) {
       setHistoryFilterPanelOpen(false);
+    }
+    if (event.key === 'Escape' && !ui.profilePhotoCropModal.classList.contains('hidden')) {
+      closeProfilePhotoCrop();
     }
     if (event.key === 'Escape' && !ui.editActivityModal.classList.contains('hidden')) {
       hideEditActivityModal();

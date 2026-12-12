@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'actlog-static-v23';
+const CACHE_VERSION = 'actlog-static-v24';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './app.js',
+  './profile-photos.js',
   './pickers.js',
   './auth.js',
   './config.js',

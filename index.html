@@ -35,6 +35,7 @@
     <link rel="modulepreload" href="./config.js" />
     <link rel="modulepreload" href="./auth.js" />
     <link rel="modulepreload" href="./firestore.js" />
+    <link rel="modulepreload" href="./profile-photos.js" />
     <link rel="modulepreload" href="./pickers.js" />
     <script type="module" src="./app.js"></script>
   </head>
@@ -318,7 +319,18 @@
 
         <section id="profile-view" class="view-panel hidden" aria-label="Profil pengguna">
           <div class="card profile-card">
-            <div class="avatar" id="profile-avatar">U</div>
+            <div class="profile-photo-area">
+              <div class="avatar profile-avatar" id="profile-avatar">
+                <span id="profile-avatar-initial">U</span>
+                <img id="profile-avatar-image" class="hidden" alt="" />
+              </div>
+              <input id="profile-photo-input" type="file" accept="image/*" hidden />
+              <div class="profile-photo-actions">
+                <button id="change-profile-photo-btn" class="secondary-btn" type="button">Ubah foto</button>
+                <button id="remove-profile-photo-btn" class="text-button hidden" type="button">Hapus foto</button>
+              </div>
+              <small class="profile-photo-note">Disimpan di browser ini, tetap ada setelah logout, dan tidak diunggah. Foto akan hilang jika data situs dihapus dan tidak tersinkron ke perangkat lain.</small>
+            </div>
             <p class="profile-label">Nama User</p>
             <div class="profile-name-row">
               <h3 id="profile-name">User</h3>
@@ -413,6 +425,30 @@
             <button id="edit-name-save" class="primary-btn" type="submit">Simpan</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="profile-photo-crop-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card profile-photo-crop-card">
+        <h3>Atur Foto Profil</h3>
+        <p class="profile-photo-crop-help">Geser foto untuk mengatur posisinya. Gunakan penggeser untuk memperbesar.</p>
+        <div
+          id="profile-photo-crop-viewport"
+          class="profile-photo-crop-viewport"
+          role="img"
+          aria-label="Pratinjau potongan foto persegi. Geser untuk mengatur posisi."
+          tabindex="0"
+        >
+          <img id="profile-photo-crop-image" alt="" draggable="false" />
+        </div>
+        <label class="profile-photo-zoom">
+          <span>Perbesar foto</span>
+          <input id="profile-photo-zoom" type="range" min="1" max="3" step="0.01" value="1" />
+        </label>
+        <div class="modal-actions">
+          <button id="profile-photo-crop-cancel" class="secondary-btn" type="button">Batal</button>
+          <button id="profile-photo-crop-apply" class="primary-btn" type="button">Simpan foto</button>
+        </div>
       </div>
     </div>
 
