@@ -45,6 +45,8 @@ const ui = {
   profileAvatarPreviewBtn: document.querySelector('#profile-avatar-preview-btn'),
   profileAvatarInitial: document.querySelector('#profile-avatar-initial'),
   profileAvatarImage: document.querySelector('#profile-avatar-image'),
+  bottomNavProfileDefaultIcon: document.querySelector('#bottom-nav-profile-default-icon'),
+  bottomNavProfileAvatar: document.querySelector('#bottom-nav-profile-avatar'),
   profilePhotoInput: document.querySelector('#profile-photo-input'),
   changeProfilePhotoBtn: document.querySelector('#change-profile-photo-btn'),
   changeProfilePhotoFromViewBtn: document.querySelector('#change-profile-photo-from-view-btn'),
@@ -685,6 +687,9 @@ function renderProfileAvatar(photo, userId = state.currentUser?.uid || null) {
     ui.profileAvatarImage.classList.remove('hidden');
     ui.profileAvatarInitial.classList.add('hidden');
     ui.profileAvatarPreviewBtn.disabled = false;
+    ui.bottomNavProfileDefaultIcon.classList.add('hidden');
+    ui.bottomNavProfileAvatar.src = profilePhotoUrl;
+    ui.bottomNavProfileAvatar.classList.remove('hidden');
     if (!ui.profilePhotoViewModal.classList.contains('hidden')) {
       ui.profilePhotoViewImage.src = profilePhotoUrl;
     }
@@ -695,6 +700,9 @@ function renderProfileAvatar(photo, userId = state.currentUser?.uid || null) {
   ui.profileAvatarImage.classList.add('hidden');
   ui.profileAvatarInitial.classList.remove('hidden');
   ui.profileAvatarPreviewBtn.disabled = true;
+  ui.bottomNavProfileDefaultIcon.classList.remove('hidden');
+  ui.bottomNavProfileAvatar.removeAttribute('src');
+  ui.bottomNavProfileAvatar.classList.add('hidden');
 }
 
 function showProfilePhotoPreview() {

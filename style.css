@@ -3539,6 +3539,13 @@ textarea:focus {
     height: 24px;
   }
 
+  .bottom-nav-item .bottom-nav-profile-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
   .bottom-nav-item.active {
     background: transparent;
     color: var(--primary);
@@ -3547,6 +3554,10 @@ textarea:focus {
 
   .bottom-nav-item.active svg {
     stroke-width: 2.2;
+    transform: scale(1.04);
+  }
+
+  .bottom-nav-item.active .bottom-nav-profile-avatar {
     transform: scale(1.04);
   }
 }
