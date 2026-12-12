@@ -3465,3 +3465,12 @@ textarea:focus {
     border-radius: 14px;
   }
 }
+
+@supports (-webkit-touch-callout: none) and (font: -apple-system-body) {
+  @media (max-width: 900px) {
+    #app-shell,
+    #app-shell.history-fixed-header {
+      padding-top: calc(24px + env(safe-area-inset-top));
+    }
+  }
+}
