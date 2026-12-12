@@ -198,52 +198,75 @@ function ensurePickerStyles() {
 }
 
 .custom-picker-time-display {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px 16px 4px;
+  gap: 4px;
+  padding: 10px 16px 8px;
 }
 
 .custom-picker-time-part {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  min-width: 0;
+  gap: 8px;
 }
 
-.custom-picker-time-value {
-  width: 84px;
-  height: 64px;
+.custom-picker-time-wheel {
+  width: 100%;
+  height: 220px;
   box-sizing: border-box;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 14px;
   background: #f8fafc;
-  font-size: 1.6rem;
-  font-weight: 700;
-  color: #172033;
-  text-align: center;
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-
-.custom-picker-time-value::-webkit-outer-spin-button,
-.custom-picker-time-value::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-.custom-picker-time-value:focus {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: y mandatory;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  padding: 88px 10px;
   outline: none;
+}
+
+.custom-picker-time-wheel::-webkit-scrollbar {
+  display: none;
+}
+
+.custom-picker-time-wheel:focus-visible {
   border-color: #2563eb;
-  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.custom-picker-time-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 10px;
+  color: #64748b;
+  font-size: 1.1rem;
+  font-weight: 600;
+  scroll-snap-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.custom-picker-time-option.is-selected {
+  background: #eaf1ff;
+  color: #1d4ed8;
+  font-size: 1.3rem;
+  font-weight: 800;
 }
 
 .custom-picker-time-separator {
   font-size: 1.6rem;
   font-weight: 700;
   color: #172033;
-  padding-bottom: 34px;
+  text-align: center;
+  padding-top: 20px;
 }
 
 .custom-picker-time-label {
@@ -252,35 +275,6 @@ function ensurePickerStyles() {
   color: #94a3b8;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-}
-
-.custom-picker-stepper {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: none;
-  border-radius: 12px;
-  background: #f1f5f9;
-  color: #172033;
-  font-size: 1.3rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.custom-picker-stepper:hover {
-  background: #e2e8f0;
-}
-
-.custom-picker-stepper:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-}
-
-.custom-picker-stepper-minus {
-  font-size: 1.5rem;
-  line-height: 1;
 }
 
 .custom-picker-footer {
@@ -651,116 +645,145 @@ function buildCalendar(body, confirmButton, initial) {
 function buildClock(body, confirmButton, initial) {
   let hour = initial.hour;
   let minute = initial.minute;
+  const rowHeight = 44;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const display = document.createElement('div');
   display.className = 'custom-picker-time-display';
 
-  const hourPart = document.createElement('div');
-  hourPart.className = 'custom-picker-time-part';
+  const createWheel = (label, key, itemCount, initialValue, updateValue) => {
+    let selectedIndex = initialValue;
+    let selectedOption = null;
+    let isInitializing = true;
+    const part = document.createElement('div');
+    part.className = 'custom-picker-time-part';
 
-  const hourUp = document.createElement('button');
-  hourUp.type = 'button';
-  hourUp.className = 'custom-picker-stepper';
-  hourUp.setAttribute('aria-label', 'Tambah jam');
-  hourUp.textContent = '+';
+    const heading = document.createElement('div');
+    heading.className = 'custom-picker-time-label';
+    heading.textContent = label;
 
-  const hourInput = document.createElement('input');
-  hourInput.type = 'text';
-  hourInput.inputMode = 'numeric';
-  hourInput.autocomplete = 'off';
-  hourInput.className = 'custom-picker-time-value';
-  hourInput.setAttribute('aria-label', 'Jam');
-  hourInput.maxLength = 2;
+    const wheel = document.createElement('div');
+    wheel.className = 'custom-picker-time-wheel';
+    wheel.setAttribute('role', 'listbox');
+    wheel.setAttribute('aria-label', label);
+    wheel.tabIndex = 0;
 
-  const hourLabel = document.createElement('div');
-  hourLabel.className = 'custom-picker-time-label';
-  hourLabel.textContent = 'Jam';
+    const options = Array.from({ length: itemCount }, (_, index) => {
+      const option = document.createElement('div');
+      option.id = `custom-picker-${key}-${index}`;
+      option.className = 'custom-picker-time-option';
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.textContent = pad2(index);
+      wheel.appendChild(option);
+      return option;
+    });
 
-  const hourDown = document.createElement('button');
-  hourDown.type = 'button';
-  hourDown.className = 'custom-picker-stepper custom-picker-stepper-minus';
-  hourDown.setAttribute('aria-label', 'Kurangi jam');
-  hourDown.textContent = '−';
+    const markSelected = (index) => {
+      if (selectedOption) {
+        selectedOption.classList.remove('is-selected');
+        selectedOption.setAttribute('aria-selected', 'false');
+      }
+      selectedIndex = index;
+      selectedOption = options[index];
+      selectedOption.classList.add('is-selected');
+      selectedOption.setAttribute('aria-selected', 'true');
+      wheel.setAttribute('aria-activedescendant', selectedOption.id);
+      updateValue(index);
+    };
 
-  hourPart.appendChild(hourUp);
-  hourPart.appendChild(hourInput);
-  hourPart.appendChild(hourLabel);
-  hourPart.appendChild(hourDown);
+    markSelected(selectedIndex);
+
+    const selectIndex = (index, shouldScroll = false) => {
+      const boundedIndex = Math.max(0, Math.min(itemCount - 1, index));
+      if (boundedIndex !== selectedIndex) {
+        markSelected(boundedIndex);
+      }
+      if (shouldScroll) {
+        wheel.scrollTo({
+          top: boundedIndex * rowHeight,
+          behavior: reducedMotion.matches ? 'auto' : 'smooth'
+        });
+      }
+    };
+
+    wheel.addEventListener('scroll', () => {
+      if (isInitializing) {
+        return;
+      }
+      selectIndex(Math.round(wheel.scrollTop / rowHeight));
+    }, { passive: true });
+    wheel.addEventListener('pointerdown', () => {
+      wheel.focus({ preventScroll: true });
+    }, { passive: true });
+
+    options.forEach((option, index) => {
+      option.addEventListener('click', () => selectIndex(index, true));
+    });
+
+    part.append(heading, wheel);
+
+    return {
+      element: part,
+      wheel,
+      alignInitial: () => {
+        const initialScrollTop = selectedIndex * rowHeight;
+        wheel.style.scrollSnapType = 'none';
+        wheel.scrollTop = initialScrollTop;
+        requestAnimationFrame(() => {
+          wheel.scrollTop = initialScrollTop;
+          wheel.style.scrollSnapType = '';
+          isInitializing = false;
+          selectIndex(Math.round(wheel.scrollTop / rowHeight));
+        });
+      },
+      handleKeyDown: (event) => {
+        let nextIndex = selectedIndex;
+        if (event.key === 'ArrowUp') nextIndex -= 1;
+        else if (event.key === 'ArrowDown') nextIndex += 1;
+        else if (event.key === 'PageUp') nextIndex -= 5;
+        else if (event.key === 'PageDown') nextIndex += 5;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = itemCount - 1;
+        else return false;
+
+        event.preventDefault();
+        selectIndex(nextIndex, true);
+        return true;
+      },
+      getValue: () => selectedIndex
+    };
+  };
 
   const separator = document.createElement('div');
   separator.className = 'custom-picker-time-separator';
   separator.textContent = ':';
 
-  const minutePart = document.createElement('div');
-  minutePart.className = 'custom-picker-time-part';
-
-  const minuteUp = document.createElement('button');
-  minuteUp.type = 'button';
-  minuteUp.className = 'custom-picker-stepper';
-  minuteUp.setAttribute('aria-label', 'Tambah menit');
-  minuteUp.textContent = '+';
-
-  const minuteInput = document.createElement('input');
-  minuteInput.type = 'text';
-  minuteInput.inputMode = 'numeric';
-  minuteInput.autocomplete = 'off';
-  minuteInput.className = 'custom-picker-time-value';
-  minuteInput.setAttribute('aria-label', 'Menit');
-  minuteInput.maxLength = 2;
-
-  const minuteLabel = document.createElement('div');
-  minuteLabel.className = 'custom-picker-time-label';
-  minuteLabel.textContent = 'Menit';
-
-  const minuteDown = document.createElement('button');
-  minuteDown.type = 'button';
-  minuteDown.className = 'custom-picker-stepper custom-picker-stepper-minus';
-  minuteDown.setAttribute('aria-label', 'Kurangi menit');
-  minuteDown.textContent = '−';
-
-  minutePart.appendChild(minuteUp);
-  minutePart.appendChild(minuteInput);
-  minutePart.appendChild(minuteLabel);
-  minutePart.appendChild(minuteDown);
-
-  display.appendChild(hourPart);
+  const hourWheel = createWheel('Jam', 'hour', 24, hour, (value) => { hour = value; });
+  const minuteWheel = createWheel('Menit', 'minute', 60, minute, (value) => { minute = value; });
+  display.appendChild(hourWheel.element);
   display.appendChild(separator);
-  display.appendChild(minutePart);
+  display.appendChild(minuteWheel.element);
 
   body.appendChild(display);
 
-  const render = () => {
-    hourInput.value = pad2(hour);
-    minuteInput.value = pad2(minute);
-  };
-
-  const commitNumericInput = (input, max, apply) => {
-    const digits = input.value.replace(/\D/g, '').slice(0, 2);
-    if (digits === '') {
-      render();
-      return;
-    }
-    apply(Math.min(max, Number(digits)));
-    render();
-  };
-
-  hourInput.addEventListener('change', () => commitNumericInput(hourInput, 23, (value) => { hour = value; }));
-  minuteInput.addEventListener('change', () => commitNumericInput(minuteInput, 59, (value) => { minute = value; }));
-
-  hourUp.addEventListener('click', () => { hour = (hour + 1) % 24; render(); });
-  hourDown.addEventListener('click', () => { hour = (hour + 23) % 24; render(); });
-  minuteUp.addEventListener('click', () => { minute = (minute + 5) % 60; render(); });
-  minuteDown.addEventListener('click', () => { minute = (minute + 55) % 60; render(); });
-
-  render();
-
   return {
     getValue: () => `${pad2(hour)}:${pad2(minute)}`,
-    focusInitial: () => hourInput.focus({ preventScroll: true }),
+    focusInitial: () => {
+      hourWheel.alignInitial();
+      minuteWheel.alignInitial();
+      hourWheel.wheel.focus({ preventScroll: true });
+    },
     handleKeyDown: (event) => {
-      if (event.key === 'Enter' && (event.target === hourInput || event.target === minuteInput)) {
+      if (event.key === 'Enter' && (event.target === hourWheel.wheel || event.target === minuteWheel.wheel)) {
         event.preventDefault();
         confirmButton.click();
+        return;
+      }
+      if (event.target === hourWheel.wheel) {
+        hourWheel.handleKeyDown(event);
+      } else if (event.target === minuteWheel.wheel) {
+        minuteWheel.handleKeyDown(event);
       }
     }
   };
