@@ -3901,8 +3901,21 @@ async function onLogin(event) {
     await loginUser(email, password);
     showToast('Login berhasil', 'success');
   } catch (error) {
-    console.error(error);
-    showToast(error.message || 'Login gagal', 'error');
+    console.error('[Auth] Login failed:', error);
+    const loginErrorMessages = {
+      'auth/invalid-credential': 'Email atau password salah. Periksa kembali lalu coba lagi.',
+      'auth/invalid-login-credentials': 'Email atau password salah. Periksa kembali lalu coba lagi.',
+      'auth/wrong-password': 'Email atau password salah. Periksa kembali lalu coba lagi.',
+      'auth/user-not-found': 'Email atau password salah. Periksa kembali lalu coba lagi.',
+      'auth/invalid-email': 'Format email tidak valid. Periksa kembali alamat email Anda.',
+      'auth/user-disabled': 'Akun ini dinonaktifkan. Hubungi administrator.',
+      'auth/too-many-requests': 'Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi.',
+      'auth/network-request-failed': 'Tidak dapat terhubung. Periksa koneksi internet lalu coba lagi.'
+    };
+    showToast(
+      loginErrorMessages[error?.code] || 'Login gagal. Silakan coba lagi.',
+      'error'
+    );
   }
 }
 
