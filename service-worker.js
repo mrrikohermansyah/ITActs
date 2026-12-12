@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'actlog-static-v21';
+const CACHE_VERSION = 'actlog-static-v22';
 const APP_SHELL = [
   './',
   './index.html',
