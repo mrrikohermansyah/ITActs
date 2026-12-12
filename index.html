@@ -320,15 +320,18 @@
         <section id="profile-view" class="view-panel hidden" aria-label="Profil pengguna">
           <div class="card profile-card">
             <div class="profile-photo-area">
-              <div class="avatar profile-avatar" id="profile-avatar">
-                <span id="profile-avatar-initial">U</span>
-                <img id="profile-avatar-image" class="hidden" alt="" />
+              <div class="profile-avatar-wrap">
+                <button id="profile-avatar-preview-btn" class="avatar profile-avatar" type="button" aria-label="Lihat foto profil" disabled>
+                  <span id="profile-avatar-initial">U</span>
+                  <img id="profile-avatar-image" class="hidden" alt="" />
+                </button>
+                <button id="change-profile-photo-btn" class="profile-photo-edit-btn" type="button" aria-label="Ubah foto profil" title="Ubah foto profil">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+                  </svg>
+                </button>
               </div>
               <input id="profile-photo-input" type="file" accept="image/*" hidden />
-              <div class="profile-photo-actions">
-                <button id="change-profile-photo-btn" class="secondary-btn" type="button">Ubah foto</button>
-                <button id="remove-profile-photo-btn" class="text-button hidden" type="button">Hapus foto</button>
-              </div>
               <small class="profile-photo-note">Disimpan di browser ini, tetap ada setelah logout, dan tidak diunggah. Foto akan hilang jika data situs dihapus dan tidak tersinkron ke perangkat lain.</small>
             </div>
             <p class="profile-label">Nama User</p>
@@ -448,6 +451,22 @@
         <div class="modal-actions">
           <button id="profile-photo-crop-cancel" class="secondary-btn" type="button">Batal</button>
           <button id="profile-photo-crop-apply" class="primary-btn" type="button">Simpan foto</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="profile-photo-view-modal" class="modal hidden" aria-hidden="true">
+      <div class="modal-card profile-photo-view-card">
+        <button id="profile-photo-view-close" class="icon-button profile-photo-view-close" type="button" aria-label="Tutup foto profil">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <h3>Foto Profil</h3>
+        <img id="profile-photo-view-image" class="profile-photo-view-image" alt="Foto profil" />
+        <div class="profile-photo-view-actions">
+          <button id="change-profile-photo-from-view-btn" class="secondary-btn" type="button">Ubah foto</button>
+          <button id="remove-profile-photo-btn" class="danger-btn" type="button">Hapus foto</button>
         </div>
       </div>
     </div>

@@ -42,11 +42,16 @@ const ui = {
   forgotPasswordBtn: document.querySelector('#forgot-password-btn'),
   profileName: document.querySelector('#profile-name'),
   profileEmail: document.querySelector('#profile-email'),
+  profileAvatarPreviewBtn: document.querySelector('#profile-avatar-preview-btn'),
   profileAvatarInitial: document.querySelector('#profile-avatar-initial'),
   profileAvatarImage: document.querySelector('#profile-avatar-image'),
   profilePhotoInput: document.querySelector('#profile-photo-input'),
   changeProfilePhotoBtn: document.querySelector('#change-profile-photo-btn'),
+  changeProfilePhotoFromViewBtn: document.querySelector('#change-profile-photo-from-view-btn'),
   removeProfilePhotoBtn: document.querySelector('#remove-profile-photo-btn'),
+  profilePhotoViewModal: document.querySelector('#profile-photo-view-modal'),
+  profilePhotoViewImage: document.querySelector('#profile-photo-view-image'),
+  profilePhotoViewCloseBtn: document.querySelector('#profile-photo-view-close'),
   profilePhotoCropModal: document.querySelector('#profile-photo-crop-modal'),
   profilePhotoCropViewport: document.querySelector('#profile-photo-crop-viewport'),
   profilePhotoCropImage: document.querySelector('#profile-photo-crop-image'),
@@ -664,6 +669,10 @@ function renderWorkCodeButtonsForCard(card) {
 }
 
 function renderProfileAvatar(photo, userId = state.currentUser?.uid || null) {
+  if (!photo) {
+    hideProfilePhotoPreview();
+  }
+
   if (profilePhotoUrl) {
     URL.revokeObjectURL(profilePhotoUrl);
     profilePhotoUrl = null;
@@ -675,14 +684,34 @@ function renderProfileAvatar(photo, userId = state.currentUser?.uid || null) {
     ui.profileAvatarImage.src = profilePhotoUrl;
     ui.profileAvatarImage.classList.remove('hidden');
     ui.profileAvatarInitial.classList.add('hidden');
-    ui.removeProfilePhotoBtn.classList.remove('hidden');
+    ui.profileAvatarPreviewBtn.disabled = false;
+    if (!ui.profilePhotoViewModal.classList.contains('hidden')) {
+      ui.profilePhotoViewImage.src = profilePhotoUrl;
+    }
     return;
   }
 
   ui.profileAvatarImage.removeAttribute('src');
   ui.profileAvatarImage.classList.add('hidden');
   ui.profileAvatarInitial.classList.remove('hidden');
-  ui.removeProfilePhotoBtn.classList.add('hidden');
+  ui.profileAvatarPreviewBtn.disabled = true;
+}
+
+function showProfilePhotoPreview() {
+  if (!profilePhotoUrl) {
+    return;
+  }
+
+  ui.profilePhotoViewImage.src = profilePhotoUrl;
+  ui.profilePhotoViewModal.classList.remove('hidden');
+  ui.profilePhotoViewModal.setAttribute('aria-hidden', 'false');
+  ui.profilePhotoViewCloseBtn.focus();
+}
+
+function hideProfilePhotoPreview() {
+  ui.profilePhotoViewModal.classList.add('hidden');
+  ui.profilePhotoViewModal.setAttribute('aria-hidden', 'true');
+  ui.profilePhotoViewImage.removeAttribute('src');
 }
 
 function renderUserHeader() {
@@ -4267,6 +4296,7 @@ function handleAuthStateChange(user) {
   state.authReady = true;
   if (previousUserId !== user?.uid) {
     closeProfilePhotoCrop();
+    hideProfilePhotoPreview();
   }
   renderUserHeader();
   stopActivityListener();
@@ -4420,9 +4450,23 @@ function bindEvents() {
   ui.editNameBtn.addEventListener('click', showEditNameModal);
   ui.editNameForm.addEventListener('submit', handleEditNameSubmit);
   ui.editNameCancelBtn.addEventListener('click', hideEditNameModal);
-  ui.changeProfilePhotoBtn.addEventListener('click', () => ui.profilePhotoInput.click());
+  ui.changeProfilePhotoBtn.addEventListener('click', () => {
+    hideProfilePhotoPreview();
+    ui.profilePhotoInput.click();
+  });
+  ui.profileAvatarPreviewBtn.addEventListener('click', showProfilePhotoPreview);
+  ui.profilePhotoViewCloseBtn.addEventListener('click', hideProfilePhotoPreview);
+  ui.changeProfilePhotoFromViewBtn.addEventListener('click', () => {
+    hideProfilePhotoPreview();
+    ui.profilePhotoInput.click();
+  });
   ui.profilePhotoInput.addEventListener('change', handleProfilePhotoSelection);
   ui.removeProfilePhotoBtn.addEventListener('click', handleRemoveProfilePhoto);
+  ui.profilePhotoViewModal.addEventListener('click', (event) => {
+    if (event.target === ui.profilePhotoViewModal) {
+      hideProfilePhotoPreview();
+    }
+  });
   ui.profilePhotoZoom.addEventListener('input', () => {
     cropZoom = Number(ui.profilePhotoZoom.value);
     updateProfilePhotoCropPreview();
@@ -4586,6 +4630,9 @@ function bindEvents() {
     }
     if (event.key === 'Escape' && !ui.profilePhotoCropModal.classList.contains('hidden')) {
       closeProfilePhotoCrop();
+    }
+    if (event.key === 'Escape' && !ui.profilePhotoViewModal.classList.contains('hidden')) {
+      hideProfilePhotoPreview();
     }
     if (event.key === 'Escape' && !ui.editActivityModal.classList.contains('hidden')) {
       hideEditActivityModal();
